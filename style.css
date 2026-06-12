@@ -1,0 +1,190 @@
+:root{
+    --rouge:#e4322b;          /* rouge "une" sportive */
+    --noir:#15161a;
+    --blanc:#ffffff;
+    --gris-fond:#f1f1f3;
+    --gris-ligne:#e3e3e7;
+    --gris-texte:#6b6b73;
+    --or:#d4a017;
+    --display:'Oswald',Arial,sans-serif;
+    --body:'Inter',Helvetica,Arial,sans-serif;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    font-family:var(--body);
+    background:var(--gris-fond);
+    color:var(--noir);
+    min-height:100vh;
+  }
+
+  /* ---------- Masthead ---------- */
+  header{
+    background:var(--rouge);
+    color:var(--blanc);
+    padding:14px 16px 12px;
+    position:sticky;top:0;z-index:10;
+    box-shadow:0 2px 8px rgba(0,0,0,.25);
+  }
+  .masthead{
+    max-width:680px;margin:0 auto;
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+  }
+  .brand{display:flex;flex-direction:column;line-height:1}
+  .brand h1{
+    font-family:var(--display);font-weight:700;
+    font-size:clamp(26px,7vw,38px);
+    text-transform:uppercase;letter-spacing:.5px;
+    font-style:italic;
+  }
+  .brand .sub{
+    font-size:11px;font-weight:600;letter-spacing:1.5px;
+    text-transform:uppercase;opacity:.92;margin-top:4px;
+  }
+  .live{
+    display:flex;align-items:center;gap:6px;
+    background:var(--noir);
+    font-family:var(--display);font-weight:600;font-size:13px;
+    text-transform:uppercase;letter-spacing:1px;
+    padding:6px 10px;white-space:nowrap;
+  }
+  .live .dot{
+    width:8px;height:8px;border-radius:50%;background:#ff5b52;
+    animation:pulse 1.4s infinite;
+  }
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  @media (prefers-reduced-motion:reduce){
+    .live .dot{animation:none}
+    *{transition:none!important}
+  }
+
+  /* ---------- Statut / maj ---------- */
+  .status{
+    max-width:680px;margin:0 auto;
+    display:flex;justify-content:space-between;align-items:baseline;
+    padding:10px 16px 4px;
+    font-size:11px;color:var(--gris-texte);
+    text-transform:uppercase;letter-spacing:.8px;font-weight:600;
+  }
+  .status .err{color:var(--rouge)}
+
+  /* ---------- Classement ---------- */
+  main{max-width:680px;margin:0 auto;padding:8px 10px 60px}
+  #board{position:relative}
+
+  .row{
+    background:var(--blanc);
+    border:1px solid var(--gris-ligne);
+    border-left:none;
+    margin-bottom:8px;
+    position:relative;
+    overflow:hidden;
+  }
+  .row::before{
+    content:"";position:absolute;left:0;top:0;bottom:0;width:6px;
+    background:var(--team-color,#ccc);
+  }
+  .row.white-team::before{background:repeating-linear-gradient(45deg,#fff 0 4px,#cfcfd4 4px 8px)}
+
+  .row.leader{
+    border:2px solid var(--rouge);
+    box-shadow:0 3px 12px rgba(228,50,43,.18);
+  }
+
+  .row-head{
+    display:flex;align-items:stretch;width:100%;
+    background:none;border:none;cursor:pointer;
+    font-family:inherit;text-align:left;padding:0;
+  }
+  .row-head:focus-visible{outline:3px solid var(--rouge);outline-offset:-3px}
+
+  .rank{
+    flex:0 0 56px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-family:var(--display);font-weight:700;font-style:italic;
+    font-size:30px;
+    border-right:1px solid var(--gris-ligne);
+    padding:10px 0;
+  }
+  .leader .rank{background:var(--rouge);color:var(--blanc);border-right:none}
+  .trend{font-size:11px;font-style:normal;font-weight:600;line-height:1;margin-top:2px}
+  .exaequo{font-size:8px;font-style:normal;font-weight:700;letter-spacing:.3px;
+    text-transform:uppercase;line-height:1;margin-top:3px;color:var(--gris-texte)}
+  .leader .exaequo{color:rgba(255,255,255,.85)}
+  .trend.up{color:#1d8a3c}.trend.down{color:var(--rouge)}.trend.same{color:var(--gris-texte)}
+  .leader .trend.up,.leader .trend.down,.leader .trend.same{color:rgba(255,255,255,.85)}
+
+  .ident{
+    flex:1;display:flex;flex-direction:column;justify-content:center;
+    padding:10px 12px;min-width:0;
+  }
+  .team-name{
+    font-family:var(--display);font-weight:600;
+    font-size:18px;text-transform:uppercase;letter-spacing:.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .team-meta{font-size:11px;color:var(--gris-texte);margin-top:2px;font-weight:600;
+    text-transform:uppercase;letter-spacing:.6px}
+
+  .score{
+    flex:0 0 auto;display:flex;align-items:center;gap:10px;
+    padding:0 14px 0 6px;
+  }
+  .pts{
+    font-family:var(--display);font-weight:700;font-style:italic;
+    font-size:34px;line-height:1;
+    min-width:64px;text-align:right;
+    font-variant-numeric:tabular-nums;
+  }
+  .pts small{font-size:12px;font-style:normal;font-weight:600;color:var(--gris-texte);margin-left:3px}
+  .leader .pts{color:var(--rouge)}
+
+  .chev{
+    width:26px;height:26px;flex:0 0 26px;
+    display:flex;align-items:center;justify-content:center;
+    color:var(--gris-texte);
+    transition:transform .25s ease;
+  }
+  .row.open .chev{transform:rotate(180deg)}
+
+  /* ---------- Détail des épreuves ---------- */
+  .detail{
+    max-height:0;overflow:hidden;
+    transition:max-height .3s ease;
+    border-top:0 solid var(--gris-ligne);
+  }
+  .row.open .detail{border-top-width:1px}
+  .detail table{width:100%;border-collapse:collapse;font-size:13px}
+  .detail td{padding:8px 14px;border-bottom:1px solid var(--gris-fond)}
+  .detail tr:last-child td{border-bottom:none}
+  .detail .ev-name{font-weight:600}
+  .detail .ev-bareme{color:var(--gris-texte);font-size:11px;display:block;margin-top:1px;font-weight:400}
+  .detail .ev-pts{
+    text-align:right;font-family:var(--display);font-weight:600;font-size:16px;
+    font-variant-numeric:tabular-nums;white-space:nowrap;
+  }
+  .detail .ev-pts.zero{color:#c2c2c8}
+
+  /* ---------- Pied ---------- */
+  footer{
+    max-width:680px;margin:0 auto;padding:0 16px 30px;
+    font-size:11px;color:var(--gris-texte);text-align:center;
+  }
+
+  /* ---------- États ---------- */
+  .skeleton{
+    background:var(--blanc);border:1px solid var(--gris-ligne);
+    height:64px;margin-bottom:8px;position:relative;overflow:hidden;
+  }
+  .skeleton::after{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(90deg,transparent,rgba(0,0,0,.05),transparent);
+    animation:shimmer 1.2s infinite;
+  }
+  @keyframes shimmer{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+
+  .banner{
+    background:#fff4f3;border:1px solid var(--rouge);color:var(--noir);
+    padding:12px 14px;font-size:13px;margin-bottom:10px;line-height:1.5;
+  }
+  .banner code{background:#fff;padding:1px 5px;border:1px solid var(--gris-ligne);font-size:12px}

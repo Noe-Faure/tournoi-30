@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LE TOURNOI · Classement en direct</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="style.css" rel="stylesheet" />
+<style>
+ 
+</style>
+</head>
+<body>
+
+<header>
+  <div class="masthead">
+    <div class="brand">
+      <h1>Le Tournoi</h1>
+      <span class="sub">Les 30 ans — Classement général</span>
+    </div>
+    <div class="live"><span class="dot"></span>Direct</div>
+  </div>
+</header>
+
+<div class="status">
+  <span id="updated">Chargement…</span>
+  <span id="next"></span>
+</div>
+
+<main>
+  <div id="board" aria-live="polite">
+    <div class="skeleton"></div><div class="skeleton"></div>
+    <div class="skeleton"></div><div class="skeleton"></div>
+    <div class="skeleton"></div><div class="skeleton"></div>
+    <div class="skeleton"></div><div class="skeleton"></div>
+  </div>
+</main>
+
+<footer>Scores saisis en direct par les arbitres · La page se met à jour automatiquement</footer>
+
+<script>
+/* ================== CONFIGURATION ================== */
+const CONFIG = {
+  // ID du Google Sheet : la longue chaîne dans l'URL
+  // https://docs.google.com/spreadsheets/d/  <-- ICI -->  /edit
+  SHEET_ID: "1LPwFqAJ0ChN5uPJw5guK3MJ1gNfI2dOd0GZyPvGjjkw",
+
+  // gid de l'onglet (visible dans l'URL après #gid=). 0 = premier onglet.
+  GID: "0",
+
+  // Fréquence d'interrogation en millisecondes.
+  // Note : Google met les réponses en cache ; en dessous de ~10 000 ms
+  // vous ne gagnez rien (les données arrivent avec 10 à 60 s de délai).
+  POLL_MS: 10000,
+};
+/* =================================================== */
+
+// Couleurs des pastilles d'équipe (détectées par mot-clé dans le nom)
+const TEAM_COLORS = [
+  [/rouge/i,     "#e4322b"],
+  [/orange/i,    "#f5821f"],
+  [/vert/i,      "#1d8a3c"],
+  [/bleu/i,      "#1d5fd0"],
+  [/violet/i,    "#7a2fbe"],
+  [/turquoise/i, "#14b8c4"],
+  [/noir/i,      "#15161a"],
+  [/blanc/i,     "#ffffff"],
+];
+
+const boardEl   = document.getElementById("board");
+const updatedEl = document.getElementById("updated");
+const nextEl    = document.getElementById("next");
+
+let prevRanks = {};        // nom d'équipe -> rang précédent
+let openTeams = new Set(); // détails dépliés (persistant entre rafraîchissements)
+let firstRender = true;
+
+function gvizUrl(){
+  return `https://docs.google.com/spreadsheets/d/${CONFIG.SHEET_ID}/gviz/tq?gid=${CONFIG.GID}&tqx=out:json&_=${Date.now()}`;
+}
+
+async function fetchSheet(){
+  const res = await fetch(gvizUrl(), {cache:"no-store"});
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  const text = await res.text();
+  // La réponse est du JSONP : google.visualization.Query.setResponse({...});
+  const start = text.indexOf("{"), end = text.lastIndexOf("}");
+  const json = JSON.parse(text.slice(start, end+1));
+  if(json.status === "error") throw new Error(json.errors?.[0]?.detailed_message || "Erreur gviz");
+  return json.table;
+}
+
+function cellVal(row, i){
+  const c = row.c?.[i];
+  if(!c) return null;
+  return c.v !== null && c.v !== undefined ? c.v : null;
+}
+
+/* Transforme la table gviz en { teams:[{name,total,events:[{name,bareme,pts}]}] } */
+function parseTable(table){
+  // Reconstituer une grille de lignes brutes
+  let rows = table.rows.map(r => (table.cols||[]).map((_,i)=>cellVal(r,i)));
+
+  // Ligne d'en-têtes : soit les labels de colonnes gviz, soit la 1re ligne de données
+  let headers = (table.cols||[]).map(c => (c.label||"").trim());
+  const headersEmpty = headers.every(h => !h);
+  if(headersEmpty && rows.length){
+    headers = rows[0].map(v => String(v ?? "").trim());
+    rows = rows.slice(1);
+  }
+
+  // Colonnes : 0 = Défis, 1 = barème, 2+ = équipes
+  const teamNames = headers.slice(2)
+    .map(h => h.replace(/\s+/g," ").trim())
+    .filter(h => h.length);
+
+  const teams = teamNames.map(name => ({name, total:0, events:[]}));
+
+  for(const r of rows){
+    const label = String(r[0] ?? "").trim();
+    if(!label) continue;
+    if(/^total/i.test(label)) continue; // on recalcule nous-mêmes
+    const bareme = String(r[1] ?? "").replace(/\s+/g," ").trim();
+    teams.forEach((t, idx) => {
+      const raw = r[2+idx];
+      const pts = typeof raw === "number" ? raw : parseFloat(String(raw||"").replace(",", ".")) || 0;
+      t.events.push({name:label, bareme, pts});
+      t.total += pts;
+    });
+  }
+  return teams;
+}
+
+function teamColor(name){
+  for(const [re,col] of TEAM_COLORS) if(re.test(name)) return col;
+  return "#9a9aa2";
+}
+
+function fmt(n){ return Number.isInteger(n) ? String(n) : String(Math.round(n*10)/10).replace(".",","); }
+
+function render(teams){
+  // Tri : total décroissant, puis ordre alphabétique stable
+  const sorted = [...teams].sort((a,b)=> b.total - a.total || a.name.localeCompare(b.name,"fr"));
+
+  // Rangs partagés (classement sportif standard : 1, 2, 2, 4…)
+  // Une équipe prend le rang de la 1re équipe ayant le même total.
+  const ranks = [];
+  sorted.forEach((t,i)=>{
+    ranks[i] = (i>0 && sorted[i-1].total === t.total) ? ranks[i-1] : i+1;
+  });
+  // Combien d'équipes partagent chaque total (pour repérer les ex æquo)
+  const tieCount = {};
+  sorted.forEach(t => tieCount[t.total] = (tieCount[t.total]||0)+1 );
+
+  const maxTotal = sorted.length ? sorted[0].total : 0;
+  const minTotal = sorted.length ? sorted[sorted.length-1].total : 0;
+  const allEqual = maxTotal === minTotal;          // tout le monde à égalité (ex. tous à 0 au départ)
+
+  // FLIP : positions avant
+  const before = {};
+  boardEl.querySelectorAll(".row").forEach(el=>{
+    before[el.dataset.team] = el.getBoundingClientRect().top;
+  });
+
+  boardEl.innerHTML = "";
+  sorted.forEach((t, i)=>{
+    const rank = ranks[i];
+    const tied = tieCount[t.total] > 1;            // cette équipe est à égalité avec d'autres
+    const isLeader = t.total === maxTotal && t.total>0;        // tous les premiers ex æquo
+    const isLast   = t.total === minTotal && !allEqual;        // tous les derniers ex æquo
+    const prev = prevRanks[t.name];
+    let trend = `<span class="trend same">=</span>`;
+    if(prev !== undefined && prev !== rank){
+      trend = prev > rank
+        ? `<span class="trend up">▲ ${prev-rank}</span>`
+        : `<span class="trend down">▼ ${rank-prev}</span>`;
+    }
+
+    const color = teamColor(t.name);
+    const row = document.createElement("article");
+    row.className = "row" + (isLeader?" leader":"") + (/blanc/i.test(t.name)?" white-team":"") + (openTeams.has(t.name)?" open":"");
+    row.dataset.team = t.name;
+    row.style.setProperty("--team-color", color);
+
+    const evRows = t.events.map(ev => `
+      <tr>
+        <td><span class="ev-name">${esc(ev.name)}</span>
+            ${ev.bareme ? `<span class="ev-bareme">${esc(ev.bareme)}</span>`:""}</td>
+        <td class="ev-pts ${ev.pts===0?"zero":""}">${fmt(ev.pts)} pt${ev.pts>1?"s":""}</td>
+      </tr>`).join("");
+
+    row.innerHTML = `
+      <button class="row-head" aria-expanded="${openTeams.has(t.name)}" aria-label="${esc(t.name)}, ${fmt(t.total)} points, rang ${rank}${tied?" ex æquo":""}. Afficher le détail.">
+        <span class="rank">${rank}${tied?'<span class="exaequo">ex&nbsp;æquo</span>':""}${trend}</span>
+        <span class="ident">
+          <span class="team-name">${esc(t.name)}</span>
+          <span class="team-meta">${isLeader ? (tied?"À égalité en tête":"En tête") : isLast ? (tied?"On se motive !":"Un petit effort !") : "&nbsp;"}</span>
+        </span>
+        <span class="score">
+
+          <span class="pts">${fmt(t.total)}<small>pts</small></span>
+          <span class="chev" aria-hidden="true">
+            <svg width="14" height="9" viewBox="0 0 14 9" fill="none"><path d="M1 1l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </span>
+        </span>
+      </button>
+      <div class="detail"><table>${evRows}</table></div>`;
+
+    const detail = row.querySelector(".detail");
+    if(openTeams.has(t.name)) detail.style.maxHeight = "1000px";
+
+    row.querySelector(".row-head").addEventListener("click", ()=>{
+      const open = row.classList.toggle("open");
+      row.querySelector(".row-head").setAttribute("aria-expanded", open);
+      detail.style.maxHeight = open ? detail.scrollHeight+"px" : "0px";
+      open ? openTeams.add(t.name) : openTeams.delete(t.name);
+    });
+
+    boardEl.appendChild(row);
+    prevRanks[t.name] = rank;
+  });
+
+  // FLIP : animer le déplacement des lignes qui ont changé de place
+  if(!firstRender && !matchMedia("(prefers-reduced-motion: reduce)").matches){
+    boardEl.querySelectorAll(".row").forEach(el=>{
+      const old = before[el.dataset.team];
+      if(old === undefined) return;
+      const delta = old - el.getBoundingClientRect().top;
+      if(Math.abs(delta) < 2) return;
+      el.animate(
+        [{transform:`translateY(${delta}px)`},{transform:"translateY(0)"}],
+        {duration:450, easing:"cubic-bezier(.22,1,.36,1)"}
+      );
+    });
+  }
+  firstRender = false;
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function showConfigBanner(){
+  boardEl.innerHTML = `<div class="banner">
+    <strong>Configuration requise.</strong><br>
+    Ouvrez <code>index.html</code> et remplacez <code>VOTRE_ID_DE_FEUILLE_ICI</code> par l'ID de votre Google Sheet,
+    puis partagez la feuille en « Tous les utilisateurs disposant du lien : Lecteur ».
+  </div>`;
+  // Données de démonstration pour visualiser le rendu
+  render(demoData());
+  updatedEl.textContent = "Mode démo";
+}
+
+function demoData(){
+  const evs = ["Ultimate","Dame humaine","Réflexion","Adresse","Mission secrète","Attrapez les tous !","Pierre ? Présent !","BFMeme TV","C'est un galoupio ou une mugilette des bois ?","Bonus écologique"];
+  const names = ["Equipe Rouge","Equipe Orange","Equipe Verte","Equipe Bleu","Equipe Violet","Equipe Turquoise","Equipe Noire","Equipe Blanche"];
+  return names.map(name=>{
+    const events = evs.map(e=>({name:e, bareme:"", pts: Math.random()<.5 ? 0 : [1,3,9,15][Math.floor(Math.random()*4)]}));
+    return {name, events, total: events.reduce((s,e)=>s+e.pts,0)};
+  });
+}
+
+async function tick(){
+  try{
+    const table = await fetchSheet();
+    const teams = parseTable(table);
+    render(teams);
+    updatedEl.textContent = "Mis à jour à " + new Date().toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+    updatedEl.classList.remove("err");
+  }catch(e){
+    updatedEl.textContent = "Connexion impossible — nouvel essai…";
+    updatedEl.classList.add("err");
+    console.error(e);
+  }
+}
+
+if(CONFIG.SHEET_ID === "VOTRE_ID_DE_FEUILLE_ICI"){
+  showConfigBanner();
+}else{
+  tick();
+  setInterval(tick, Math.max(CONFIG.POLL_MS, 3000));
+}
+</script>
+</body>
+</html>
